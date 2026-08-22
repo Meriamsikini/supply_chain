@@ -1,0 +1,188 @@
+version: 2
+
+models:
+
+  - name: dim_customer
+    description: Customer dimension table.
+
+    columns:
+      - name: customer_key
+        description: Surrogate key of the customer.
+        tests:
+          - unique
+          - not_null
+
+      - name: customer_id
+        description: Business key of the customer.
+        tests:
+          - unique
+          - not_null
+
+      - name: customer_fname
+        description: Customer first name.
+
+      - name: customer_lname
+        description: Customer last name.
+
+      - name: customer_segment
+        description: Customer segment.
+
+      - name: customer_city
+        description: Customer city.
+
+      - name: customer_state
+        description: Customer state.
+
+      - name: customer_country
+        description: Customer country.
+
+      - name: customer_zipcode
+        description: Customer postal code.
+
+
+
+  - name: dim_product
+    description: Product dimension table.
+
+    columns:
+
+      - name: product_key
+        description: Surrogate key of the product.
+        tests:
+          - unique
+          - not_null
+
+      - name: product_card_id
+        description: Business key of the product.
+        tests:
+          - unique
+          - not_null
+
+      - name: product_name
+        description: Product name.
+
+      - name: category_id
+        description: Product category id.
+
+      - name: category_name
+        description: Product category.
+
+      - name: department_id
+        description: Department identifier.
+
+      - name: department_name
+        description: Department name.
+
+      - name: product_category_id
+        description: Product category identifier.
+
+      - name: product_price
+        description: Product price.
+
+      - name: product_status
+        description: Product availability status.
+
+
+
+  - name: dim_date
+    description: Date dimension.
+
+    columns:
+
+      - name: date_key
+        description: Surrogate key of the date.
+        tests:
+          - unique
+          - not_null
+
+      - name: full_date
+        description: Calendar date.
+        tests:
+          - unique
+          - not_null
+
+      - name: year
+
+      - name: quarter
+
+      - name: month
+
+      - name: month_name
+
+      - name: week
+
+      - name: day
+
+      - name: weekday
+
+
+
+  - name: dim_region
+    description: Geographic dimension.
+
+    columns:
+
+      - name: region_key
+        description: Surrogate key.
+        tests:
+          - unique
+          - not_null
+
+      - name: market
+
+      - name: order_region
+
+      - name: order_country
+
+      - name: order_state
+
+
+
+  - name: dim_shipping
+    description: Shipping dimension.
+
+    columns:
+
+      - name: shipping_key
+        description: Surrogate key.
+        tests:
+          - unique
+          - not_null
+
+      - name: shipping_mode
+
+      - name: delivery_status
+
+
+
+  - name: dim_department
+    description: Website department dimension.
+
+    columns:
+
+      - name: department_key
+        description: Surrogate key.
+        tests:
+          - unique
+          - not_null
+
+      - name: department
+
+      - name: category
+
+
+
+  - name: dim_page
+    description: Website page dimension.
+
+    columns:
+
+      - name: page_key
+        description: Surrogate key.
+        tests:
+          - unique
+          - not_null
+
+      - name: url
+
+      - name: page_action

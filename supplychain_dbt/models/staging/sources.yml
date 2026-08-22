@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+
+  - name: raw
+
+    database: supplychainproject-500320
+
+    schema: supplychain_raw
+
+    tables:
+
+      - name: raw_orders
+
+      - name: raw_logs

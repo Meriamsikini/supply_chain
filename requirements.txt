@@ -1,0 +1,13 @@
+pandas
+numpy
+pyarrow
+fastparquet
+minio
+python-dotenv
+google-cloud-bigquery
+pandas-gbq
+dbt-bigquery
+scikit-learn
+xgboost
+joblib
+matplotlib

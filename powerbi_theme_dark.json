@@ -1,0 +1,102 @@
+{
+  "name": "Supply Chain Dark Theme",
+  "dataColors": [
+    "#2EE6C9",
+    "#5B8DEF",
+    "#9D7BEA",
+    "#F2B84B",
+    "#F2667D",
+    "#4CD9D9",
+    "#7BD389",
+    "#C792EA",
+    "#F4A261",
+    "#6C9BCF"
+  ],
+  "background": "#0F1117",
+  "foreground": "#EDEDF2",
+  "tableAccent": "#2EE6C9",
+  "good": "#2EE6C9",
+  "bad": "#F2667D",
+  "neutral": "#F2B84B",
+  "maximum": "#2EE6C9",
+  "center": "#F2B84B",
+  "minimum": "#1E2230",
+  "null": "#5C6072",
+  "textClasses": {
+    "callout": {
+      "fontSize": 22,
+      "fontFace": "Segoe UI Semibold",
+      "color": "#FFFFFF"
+    },
+    "title": {
+      "fontSize": 12,
+      "fontFace": "Segoe UI Semibold",
+      "color": "#EDEDF2"
+    },
+    "header": {
+      "fontSize": 12,
+      "fontFace": "Segoe UI Semibold",
+      "color": "#EDEDF2"
+    },
+    "label": {
+      "fontSize": 10,
+      "fontFace": "Segoe UI",
+      "color": "#9CA3AF"
+    }
+  },
+  "visualStyles": {
+    "*": {
+      "*": {
+        "background": [
+          {
+            "show": true,
+            "color": { "solid": { "color": "#171A26" } },
+            "transparency": 0
+          }
+        ],
+        "border": [
+          {
+            "show": true,
+            "color": { "solid": { "color": "#2A2E40" } },
+            "transparency": 40
+          }
+        ]
+      }
+    },
+    "card": {
+      "*": {
+        "labels": [
+          {
+            "color": { "solid": { "color": "#FFFFFF" } },
+            "fontSize": 22
+          }
+        ],
+        "categoryLabels": [
+          {
+            "color": { "solid": { "color": "#9CA3AF" } },
+            "fontSize": 11
+          }
+        ]
+      }
+    },
+    "multiRowCard": {
+      "*": {
+        "labels": [
+          {
+            "color": { "solid": { "color": "#FFFFFF" } }
+          }
+        ]
+      }
+    },
+    "page": {
+      "*": {
+        "background": [
+          {
+            "color": { "solid": { "color": "#0F1117" } },
+            "transparency": 0
+          }
+        ]
+      }
+    }
+  }
+}
