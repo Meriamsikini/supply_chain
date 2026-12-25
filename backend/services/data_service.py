@@ -2,6 +2,15 @@
 Data service — BigQuery comme source principale, Parquet en fallback.
 Les DataFrames sont mis en cache en mémoire (lru_cache) pour éviter
 de requêter BigQuery à chaque appel API.
+
+FIX (voir README.md) :
+    `_load_orders_fallback()` ne créait jamais la colonne `order_date`,
+    utilisée par `revenue_trend`, `monthly_delay_rate` et
+    `historical_demand_by_category`. Dès que le fallback Parquet était
+    déclenché (BigQuery indisponible / échec de connexion), ces trois
+    endpoints renvoyaient une 500 (`KeyError: ['order_date']`).
+    On garantit maintenant la présence de `order_date` quelle que soit
+    la source de données via `_ensure_order_date()`.
 """
 import json
 import os
@@ -95,12 +104,31 @@ def _load_from_bigquery(query: str) -> pd.DataFrame:
     return df
 
 
+def _ensure_order_date(df: pd.DataFrame) -> pd.DataFrame:
+    """Garantit la présence d'une colonne `order_date` exploitable.
+
+    Peu importe le chemin de chargement emprunté (BigQuery ou fallback
+    Parquet), tout le reste du service (revenue_trend, monthly_delay_rate,
+    historical_demand_by_category, ...) suppose l'existence de cette
+    colonne. On la dérive de `full_date` si besoin, ce qui évite le
+    `KeyError: ['order_date']` observé quand seul le fallback Parquet
+    tournait correctement.
+    """
+    if "order_date" not in df.columns:
+        if "full_date" in df.columns:
+            df["order_date"] = df["full_date"]
+        else:
+            df["order_date"] = pd.NaT
+    return df
+
+
 def _load_orders_fallback() -> pd.DataFrame:
     """Fallback : lecture depuis Parquet local."""
     df = pd.read_parquet(DATA_DIR / "orders_clean.parquet")
     date_col = next((c for c in df.columns if "order_date" in c), None)
     if date_col:
         df["full_date"] = pd.to_datetime(df[date_col], errors="coerce")
+    df = _ensure_order_date(df)
     return df
 
 
@@ -122,7 +150,7 @@ def get_orders() -> pd.DataFrame:
         df["full_date"] = pd.to_datetime(df["full_date"], errors="coerce")
         df["order_date"] = df["full_date"]
         print(f"[data_service] BigQuery OK — {len(df):,} lignes chargées")
-        return df
+        return _ensure_order_date(df)
     except Exception as e:
         print(f"[data_service] BigQuery échoué ({e}), fallback Parquet")
         return _load_orders_fallback()
@@ -153,6 +181,18 @@ def get_model_metrics() -> dict:
     return metrics
 
 
+def reload_data() -> None:
+    """Vide les caches en mémoire pour forcer un rechargement des données.
+
+    Utile après un ré-entraînement des modèles / un nouveau run dbt
+    (voir `airflow/dags/supplychain_pipeline_dag.py` et
+    `/api/monitoring/reload`) sans avoir à redémarrer le processus backend.
+    """
+    get_orders.cache_clear()
+    get_web_traffic.cache_clear()
+    get_model_metrics.cache_clear()
+
+
 # ── Dashboard KPIs ────────────────────────────────────────────────────────────
 
 def compute_kpis() -> dict:
@@ -169,7 +209,7 @@ def compute_kpis() -> dict:
 
 
 def revenue_trend(granularity: str = "month") -> list[dict]:
-    df = get_orders().dropna(subset=["order_date"])
+    df = _ensure_order_date(get_orders()).dropna(subset=["order_date"])
     df["period"] = (
         df["order_date"].dt.to_period("M").astype(str)
         if granularity == "month"
@@ -213,7 +253,7 @@ def orders_by_status() -> list[dict]:
 
 
 def monthly_delay_rate() -> list[dict]:
-    df = get_orders().dropna(subset=["order_date"])
+    df = _ensure_order_date(get_orders()).dropna(subset=["order_date"])
     df["period"] = df["order_date"].dt.to_period("M").astype(str)
     return (
         df.groupby("period")["late_delivery_risk"]
@@ -228,7 +268,7 @@ def monthly_delay_rate() -> list[dict]:
 # ── Forecast ──────────────────────────────────────────────────────────────────
 
 def historical_demand_by_category() -> list[dict]:
-    df = get_orders().dropna(subset=["order_date"])
+    df = _ensure_order_date(get_orders()).dropna(subset=["order_date"])
     df["period"] = df["order_date"].dt.to_period("M").astype(str)
     col = "category_name" if "category_name" in df.columns else "department_name"
     return (

@@ -1,0 +1,9 @@
+.git
+venv
+**/__pycache__
+**/*.pyc
+logs
+data
+credentials
+supplychain_dbt/target
+supplychain_dbt/dbt_packages

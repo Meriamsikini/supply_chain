@@ -26,6 +26,8 @@ services:
       - ../credentials:/app/credentials:ro
     env_file:
       - ../.env
+    environment:
+      MINIO_ENDPOINT: minio:9000
     depends_on:
       - minio
 
@@ -41,5 +43,36 @@ services:
     depends_on:
       - backend
 
+  airflow:
+    build:
+      context: ..
+      dockerfile: airflow/Dockerfile
+    container_name: supplychain-airflow
+    command: standalone
+    ports:
+      - "8080:8080"
+    env_file:
+      - ../.env
+    environment:
+      AIRFLOW_HOME: /opt/airflow
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      SUPPLYCHAIN_PROJECT_ROOT: /opt/supplychain-platform
+      SUPPLYCHAIN_PYTHON_BIN: python
+      SUPPLYCHAIN_DBT_BIN: /home/airflow/dbt-venv/bin/dbt
+      SUPPLYCHAIN_BACKEND_URL: http://backend:8000
+      MINIO_ENDPOINT: minio:9000
+      GOOGLE_APPLICATION_CREDENTIALS: /opt/supplychain-platform/credentials/supplychainproject-500320-f2e6f1aaaf9b.json
+      DBT_PROFILES_DIR: /home/airflow/.dbt
+    volumes:
+      - ../:/opt/supplychain-platform
+      - ../airflow/dags:/opt/airflow/dags
+      - ${USERPROFILE}/.dbt:/home/airflow/.dbt:ro
+      - airflow_data:/opt/airflow
+    depends_on:
+      - minio
+      - backend
+
 volumes:
   minio_data:
+  airflow_data:

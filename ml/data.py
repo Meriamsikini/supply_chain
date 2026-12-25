@@ -53,4 +53,13 @@ def get_base_dataframe() -> pd.DataFrame:
     client = bigquery.Client(project=PROJECT_ID)
     df = client.query(BASE_QUERY).to_dataframe()
     df["full_date"] = pd.to_datetime(df["full_date"])
+
+    # Features temporelles supplémentaires (amélioration ML, voir README.md) :
+    # la saisonnalité (mois / trimestre / jour de semaine) influe sur le
+    # risque de retard de livraison et sur la demande, mais n'était pas
+    # exploitée par les modèles d'origine.
+    df["order_month"] = df["full_date"].dt.month
+    df["order_quarter"] = df["full_date"].dt.quarter
+    df["order_weekday"] = df["full_date"].dt.weekday  # 0 = lundi
+
     return df

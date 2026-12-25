@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import warnings
 from functools import lru_cache
 from pathlib import Path
@@ -19,10 +20,14 @@ DELAY_CATEGORICAL = [
 ]
 DELAY_NUMERIC = [
     "order_item_quantity", "order_item_discount_rate", "sales", "days_for_shipment_scheduled",
+    "order_month", "order_quarter", "order_weekday",
 ]
 
 FORECAST_CATEGORICAL = ["category_name", "department_name", "market", "shipping_mode", "season"]
-FORECAST_NUMERIC = ["sales", "benefit_per_order", "order_item_discount", "week_of_year", "month", "year"]
+FORECAST_NUMERIC = [
+    "sales", "benefit_per_order", "order_item_discount", "week_of_year", "month", "year",
+    "week_sin", "week_cos", "lag_1_quantity", "rolling_mean_4_quantity",
+]
 
 SEASON_BY_MONTH = {
     12: "winter", 1: "winter", 2: "winter",
@@ -44,16 +49,86 @@ def get_forecast_model():
     return joblib.load(path) if path.exists() else None
 
 
+def _load_categories(filename: str) -> dict[str, list]:
+    """Charge la liste des catégories vues par le modèle à l'entraînement.
+
+    FIX (voir README.md) : XGBoost avec `enable_categorical=True` encode
+    chaque colonne catégorielle en s'appuyant sur le `CategoricalDtype`
+    pandas rencontré pendant `fit()`. Si, au moment de la prédiction, on
+    reconstruit un DataFrame d'une seule ligne puis qu'on fait
+    `.astype("category")` dessus, pandas ne connaît que la valeur unique
+    de cette ligne : l'encodage ne correspond plus à celui de
+    l'entraînement et XGBoost lève
+    `XGBoostError: Found a category not in the training set`, même pour
+    une valeur parfaitement valide (ex. "Central US").
+    On sauvegarde donc, à l'entraînement, la liste figée des catégories
+    par colonne (`*_categories.json`) et on la réapplique ici avec
+    `pd.Categorical(..., categories=...)`.
+    """
+    path = ML_DIR / filename
+    if path.exists():
+        with open(path) as f:
+            return json.load(f)
+    return {}
+
+
+@lru_cache(maxsize=1)
+def get_delay_categories() -> dict[str, list]:
+    return _load_categories("delivery_delay_categories.json")
+
+
+@lru_cache(maxsize=1)
+def get_forecast_categories() -> dict[str, list]:
+    return _load_categories("demand_forecasting_categories.json")
+
+
+def reload_models() -> None:
+    """Vide les caches des modèles / catégories (à appeler après un ré-entraînement)."""
+    get_delay_model.cache_clear()
+    get_forecast_model.cache_clear()
+    get_delay_categories.cache_clear()
+    get_forecast_categories.cache_clear()
+
+
+def _apply_training_categories(df: pd.DataFrame, columns: list[str], categories: dict[str, list]) -> pd.DataFrame:
+    """Recode chaque colonne catégorielle avec exactement les catégories
+    vues à l'entraînement (dans le même ordre). Toute valeur inconnue au
+    moment de l'inférence (catégorie jamais vue à l'entraînement) est
+    repliée sur la catégorie la plus fréquente plutôt que de planter.
+    """
+    for col in columns:
+        cats = categories.get(col)
+        if not cats:
+            # Pas de métadonnées sauvegardées (ancien artefact de modèle) :
+            # on retombe sur l'ancien comportement, au mieux.
+            df[col] = df[col].astype("category")
+            continue
+        df[col] = df[col].where(df[col].isin(cats), cats[0])
+        df[col] = pd.Categorical(df[col], categories=cats)
+    return df
+
+
 def predict_delay(features: dict[str, Any]) -> dict:
     model = get_delay_model()
     if model is None:
         return {"error": "Model not loaded"}
 
+    categories = get_delay_categories()
+
+    import datetime
+    today = datetime.date.today()
+
     row = {k: features.get(k, "") for k in DELAY_CATEGORICAL}
-    row.update({k: float(features.get(k, 0)) for k in DELAY_NUMERIC})
+    row.update({k: float(features.get(k, 0)) for k in DELAY_NUMERIC if k not in ("order_month", "order_quarter", "order_weekday")})
+    row["order_month"] = float(features.get("order_month", today.month))
+    row["order_quarter"] = float(features.get("order_quarter", (today.month - 1) // 3 + 1))
+    row["order_weekday"] = float(features.get("order_weekday", today.weekday()))
+
     df = pd.DataFrame([row])
-    for col in DELAY_CATEGORICAL:
-        df[col] = df[col].astype("category")
+    df = _apply_training_categories(df, DELAY_CATEGORICAL, categories)
+    # Ordre explicite des colonnes = ordre utilisé à l'entraînement
+    # (ml/delivery_delay.py: `features = CATEGORICAL_FEATURES + NUMERIC_FEATURES`).
+    df = df[DELAY_CATEGORICAL + DELAY_NUMERIC]
 
     proba = model.predict_proba(df)[0]
     delay_proba = float(proba[1])
@@ -83,10 +158,13 @@ def predict_demand(
     avg_benefit: float,
     avg_discount: float,
     horizon_weeks: int = 4,
+    recent_avg_quantity: float | None = None,
 ) -> list[dict]:
     model = get_forecast_model()
     if model is None:
         return []
+
+    categories = get_forecast_categories()
 
     import datetime
     start = datetime.date.today()
@@ -108,12 +186,19 @@ def predict_demand(
             "week_of_year": iso_week,
             "month": month,
             "year": year,
+            "week_sin": np.sin(2 * np.pi * iso_week / 52),
+            "week_cos": np.cos(2 * np.pi * iso_week / 52),
+            # Pas d'historique produit-par-produit disponible à cet horizon :
+            # on utilise la moyenne récente fournie par l'appelant (ou 0)
+            # comme approximation du lag / de la moyenne glissante appris
+            # à l'entraînement.
+            "lag_1_quantity": recent_avg_quantity if recent_avg_quantity is not None else 0.0,
+            "rolling_mean_4_quantity": recent_avg_quantity if recent_avg_quantity is not None else 0.0,
             "date": str(future_date),
         })
 
     df = pd.DataFrame(rows)
-    for col in FORECAST_CATEGORICAL:
-        df[col] = df[col].astype("category")
+    df = _apply_training_categories(df, FORECAST_CATEGORICAL, categories)
 
     features = FORECAST_CATEGORICAL + FORECAST_NUMERIC
     preds = model.predict(df[features])

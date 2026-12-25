@@ -2,8 +2,8 @@ import datetime
 
 from fastapi import APIRouter
 
-from services.data_service import get_model_metrics
-from services.ml_service import get_feature_importances
+from services.data_service import get_model_metrics, reload_data
+from services.ml_service import get_feature_importances, reload_models
 
 router = APIRouter()
 
@@ -78,3 +78,16 @@ def get_experiments():
             "created_at": "2025-01-10T10:30:00",
         },
     ]
+
+
+@router.post("/reload")
+def reload_models_and_data():
+    """Vide les caches en mémoire (modèles ML + DataFrames) sans redémarrer
+    le processus. Appelé par le DAG Airflow (`supplychain_bi_pipeline`)
+    juste après le ré-entraînement des modèles, pour que l'API serve
+    immédiatement les nouveaux artefacts (*.joblib, *_categories.json,
+    *_metrics.json) et les données fraîchement rechargées depuis BigQuery.
+    """
+    reload_models()
+    reload_data()
+    return {"status": "reloaded", "reloaded_at": datetime.datetime.utcnow().isoformat()}

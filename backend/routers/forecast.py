@@ -34,13 +34,22 @@ def get_demand_forecast(
     avg_sales = float(sub["sales"].mean()) if "sales" in sub.columns else 100.0
     avg_benefit = float(sub["benefit_per_order"].mean()) if "benefit_per_order" in sub.columns else 10.0
     avg_discount = float(sub["order_item_discount"].mean()) if "order_item_discount" in sub.columns else 5.0
+    # Alimente les features "lag_1_quantity" / "rolling_mean_4_quantity" du
+    # nouveau modèle de prévision avec la demande moyenne récente observée
+    # pour ce filtre (catégorie / marché). Voir ml/demand_forecasting.py.
+    recent_avg_quantity = (
+        float(sub["order_item_quantity"].mean()) if "order_item_quantity" in sub.columns else None
+    )
 
     cat = category or (df["category_name"].mode()[0] if "category_name" in df.columns else "Fishing")
     dept = department or (df["department_name"].mode()[0] if "department_name" in df.columns else "Fan Shop")
     mkt = market or (df["market"].mode()[0] if "market" in df.columns else "USCA")
     ship = shipping_mode or "Standard Class"
 
-    forecast = predict_demand(cat, dept, mkt, ship, avg_sales, avg_benefit, avg_discount, horizon_weeks)
+    forecast = predict_demand(
+        cat, dept, mkt, ship, avg_sales, avg_benefit, avg_discount, horizon_weeks,
+        recent_avg_quantity=recent_avg_quantity,
+    )
     return {"category": cat, "market": mkt, "horizon_days": horizon, "forecast": forecast}
 
 
